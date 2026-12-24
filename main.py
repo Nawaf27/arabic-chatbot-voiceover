@@ -1,46 +1,64 @@
+import argparse
+import sys
+
 import sounddevice as sd
-from scipy.io.wavfile import write
-from speech_to_text import speech_to_text
+
 from llm_response import generate_response
+from speech_to_text import speech_to_text
 from text_to_speech import text_to_audio
-import sys
-import os
-import sys
 
-os.environ["PATH"] += os.pathsep + r"C:\mpv\mpv-x86_64-20260610-git-304426c"
-os.environ["PYTHONIOENCODING"] = "utf-8"
+SAMPLE_RATE = 16000  # the rate Whisper expects
 
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8")
-    sys.stderr.reconfigure(encoding="utf-8")
-while True:
 
-    input("speak then press Enter ")
-
-    duration = 5          
-    fs = 16000           
-    print("Recording")
-
-    recording = sd.rec(
-        int(duration * fs),
-        samplerate=fs,
-        channels=1,
-        dtype="int16"
-    )
-
+def record(seconds):
+    recording = sd.rec(int(seconds * SAMPLE_RATE), samplerate=SAMPLE_RATE, channels=1, dtype="float32")
     sd.wait()
+    return recording.flatten()
 
-    write("record.wav", fs, recording)
 
-    print("recording finsh")
+def answer(audio, history):
+    """Turn one recording into a reply. Returns (what was heard, reply)."""
+    text = speech_to_text(audio)
+    if not text:
+        return "", ""
+    reply = generate_response(text, history)
+    # Remember this turn so follow-up questions make sense
+    history.append({"role": "user", "content": text})
+    history.append({"role": "assistant", "content": reply})
+    return text, reply
 
-    text = speech_to_text("record.wav")
 
-    print("\n you said : ")
-    print(text)
-    print("the massage send to Cohere:")
-    print(repr(text))
-    reply = generate_response(text)
+def main():
+    parser = argparse.ArgumentParser(description="Arabic voice chatbot")
+    parser.add_argument("--seconds", type=float, default=5, help="recording length (default: 5)")
+    parser.add_argument("--no-voice", action="store_true", help="print the reply without speaking it")
+    args = parser.parse_args()
 
-    print(reply)
-    text_to_audio(reply)
+    # Windows terminals may not use UTF-8, which Arabic text needs
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+
+    history = []
+    while True:
+        if input("\nPress Enter and speak, or type q to quit: ").strip().lower() == "q":
+            break
+        try:
+            print(f"Recording for {args.seconds:g} seconds...")
+            text, reply = answer(record(args.seconds), history)
+            if not text:
+                print("I didn't hear anything, try again.")
+                continue
+            print(f"You: {text}")
+            print(f"Bot: {reply}")
+            if not args.no_voice:
+                text_to_audio(reply)
+        except Exception as e:
+            # One failed turn (no internet, no microphone...) should not end the conversation
+            print(f"Something went wrong: {e}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        print()

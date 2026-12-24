@@ -1,0 +1,7 @@
+cohere>=5.13
+openai-whisper
+python-dotenv
+sounddevice
+numpy
+edge-tts>=7.2.8
+RealtimeTTS[playback]>=0.8

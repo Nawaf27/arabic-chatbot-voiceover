@@ -1,4 +1,6 @@
 venv/
 .env
 __pycache__/
-audio/output.mp3
+.pytest_cache/
+*.wav
+*.mp3

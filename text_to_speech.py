@@ -1,11 +1,15 @@
-from RealtimeTTS import TextToAudioStream, EdgeEngine
+from RealtimeTTS import EdgeEngine, TextToAudioStream
 
-engine = EdgeEngine()
+VOICE = "ar-SA-HamedNeural"
 
-engine.set_voice("ar-SA-HamedNeural")
+_stream = None
 
-stream = TextToAudioStream(engine)
 
 def text_to_audio(text):
-    stream.feed(text)
-    stream.play()
+    global _stream
+    if _stream is None:
+        engine = EdgeEngine()
+        engine.set_voice(VOICE)
+        _stream = TextToAudioStream(engine)
+    _stream.feed(text)
+    _stream.play()
